@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 
 import authRoutes from './routes/auth.routes';
 import bookRoutes from './routes/book.routes';
+import bookInfoRoutes from './routes/bookInfo.routes';
 import visitorRoutes from './routes/visitor.routes';
 import orderRoutes from './routes/order.routes';
 import adminRoutes from './routes/admin.routes';
@@ -119,6 +120,7 @@ app.get('/api/health', (req, res) => {
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/books', bookRoutes);
+app.use('/api/book-info', bookInfoRoutes);
 app.use('/api/visitors', visitorRoutes);
 app.use('/api/orders', orderRoutes);
 

@@ -13,6 +13,10 @@ export default defineConfig({
         timeout: 300000,
         proxyTimeout: 300000,
       },
+      '/uploads': {
+        target: 'http://localhost:5000',
+        changeOrigin: true,
+      },
     },
   },
   resolve: {

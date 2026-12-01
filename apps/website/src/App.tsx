@@ -10,6 +10,7 @@ import { fetchBooks, fetchRecentBuyers, fetchMyPurchases, getSavedUser, getAuthT
 import { Book, Purchase, User } from '@digital-library/types';
 import { InfoCards } from './components/InfoCards';
 import { AuthorBioSection } from './components/AuthorBioSection';
+import { BookInfoSection } from './components/BookInfoSection';
 import { VisitorMarquee } from './components/VisitorMarquee';
 import { applySeoMetadata, EBOOK_READER_SEO, HOME_SEO, NOT_FOUND_SEO } from './utils/seo';
 
@@ -402,6 +403,9 @@ export const App: React.FC = () => {
 
             {/* Author Biography Section */}
             <AuthorBioSection />
+
+            {/* Book Information Module */}
+            <BookInfoSection />
 
             {/* Heritage Image Showcase (Left & Right) */}
             <div

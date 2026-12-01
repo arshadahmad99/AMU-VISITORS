@@ -716,4 +716,68 @@ html, body {
   }
 }
 
+/* ==========================================================================
+   Book Information Module (Responsive Showcase)
+   ========================================================================== */
+
+.book-info-card-inner {
+  padding: 36px 44px;
+}
+
+.book-info-card-layout {
+  display: flex;
+  gap: 36px;
+  align-items: flex-start;
+}
+
+.book-info-cover-col {
+  flex: 0 0 240px;
+  width: 240px;
+  display: flex;
+  justify-content: center;
+}
+
+.book-info-cover-frame {
+  width: 220px;
+  aspect-ratio: 3 / 4;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #f7f4ed;
+  border: 1px solid #e6dbcb;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14), 0 0 0 4px #ffffff, 0 0 0 6px #d4c4a8;
+}
+
+.book-info-content-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 768px) {
+  .book-info-card-inner {
+    padding: 24px 18px;
+  }
+
+  .book-info-card-layout {
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+  }
+
+  .book-info-cover-col {
+    flex: none;
+    width: 100%;
+  }
+
+  .book-info-cover-frame {
+    width: 100%;
+    max-width: 220px;
+  }
+
+  .book-info-content-col {
+    width: 100%;
+  }
+}
+
 

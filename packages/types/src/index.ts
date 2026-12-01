@@ -45,6 +45,15 @@ export interface Book {
   createdAt: string;
 }
 
+export interface BookInfo {
+  id: string;
+  name: string;
+  imageUrl: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Purchase {
   id: string;
   userId: string;

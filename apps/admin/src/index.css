@@ -137,3 +137,134 @@ table.admin-table tr:hover {
 .btn-success { background: #10b981; color: #fff; }
 .btn-danger { background: #ef4444; color: #fff; }
 .btn-amber { background: var(--accent-gold); color: #fff; }
+
+/* Responsive Admin Shell & Book Information Management */
+.admin-layout-shell {
+  display: flex;
+  min-height: 100vh;
+  background-color: var(--bg-primary);
+}
+
+.admin-sidebar {
+  width: 260px;
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  padding: 24px 16px;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
+}
+
+.admin-sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.admin-sidebar-nav-wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex: 1;
+  margin-top: 32px;
+}
+
+.admin-main-area {
+  flex: 1;
+  padding: 32px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.admin-mobile-toggle {
+  display: none;
+}
+
+.book-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 20px;
+}
+
+.book-info-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 19, 43, 0.72);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 400;
+}
+
+.book-info-modal-card {
+  max-width: 640px;
+  width: 100%;
+  max-height: 92vh;
+  overflow-y: auto;
+  position: relative;
+}
+
+.book-info-form-layout {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 768px) {
+  .admin-layout-shell {
+    flex-direction: column;
+  }
+
+  .admin-sidebar {
+    width: 100%;
+    height: auto;
+    position: relative;
+    padding: 14px 16px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-light);
+  }
+
+  .admin-sidebar-nav-wrap {
+    display: none;
+  }
+
+  .admin-sidebar-nav-wrap.is-open {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .admin-mobile-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+    border: 1px solid var(--border-blue);
+    background: var(--bg-card);
+    color: var(--primary-blue);
+    border-radius: 4px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .admin-main-area {
+    padding: 16px;
+  }
+
+  .book-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .book-info-form-layout {
+    grid-template-columns: 1fr;
+  }
+}

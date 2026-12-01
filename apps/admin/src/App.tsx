@@ -3,6 +3,7 @@ import { Sidebar, AdminTab } from './components/Sidebar';
 import { DashboardPage } from './pages/DashboardPage';
 import { UserManagementPage } from './pages/UserManagementPage';
 import { BookManagementPage } from './pages/BookManagementPage';
+import { BookInfoManagementPage } from './pages/BookInfoManagementPage';
 import { VisitorManagementPage } from './pages/VisitorManagementPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { LoginPage } from './pages/LoginPage';
@@ -42,6 +43,8 @@ export const App: React.FC = () => {
         return <UserManagementPage />;
       case 'books':
         return <BookManagementPage />;
+      case 'book-info':
+        return <BookInfoManagementPage />;
       case 'visitors':
         return <VisitorManagementPage />;
       case 'orders':
@@ -52,9 +55,9 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', backgroundColor: 'var(--bg-primary)' }}>
+    <div className="admin-layout-shell">
       <Sidebar activeTab={activeTab} onSelectTab={(tab) => setActiveTab(tab)} onLogout={handleLogout} />
-      <main style={{ flex: 1, padding: '32px', overflowY: 'auto' }}>
+      <main className="admin-main-area">
         {renderTabContent()}
       </main>
     </div>

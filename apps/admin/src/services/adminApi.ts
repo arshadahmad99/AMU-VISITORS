@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { DashboardStats, User, Book, VisitorRecord, Purchase } from '@digital-library/types';
+import { DashboardStats, User, Book, BookInfo, VisitorRecord, Purchase } from '@digital-library/types';
 import { usersStore, booksStore, visitorRecordsStore, purchasesStore } from '../../../api/src/services/store';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
@@ -360,6 +360,44 @@ export const fetchAdminOrders = async (): Promise<Purchase[]> => {
     return res.data;
   } catch (err) {
     return purchasesStore;
+  }
+};
+
+// Book Information Module CRUD APIs
+const sendBookInfoForm = async (url: string, method: 'POST' | 'PUT', formData: FormData): Promise<BookInfo> => {
+  const token = localStorage.getItem('adminToken');
+  const res = await fetch(`${API_BASE}${url}`, {
+    method,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({ error: 'Request failed' }));
+    throw new Error(errData.error || errData.details || 'Failed to save book information');
+  }
+  return res.json();
+};
+
+export const fetchAdminBookInfos = async (): Promise<BookInfo[]> => {
+  const res = await adminClient.get('/book-info');
+  return res.data;
+};
+
+export const createBookInfo = async (formData: FormData): Promise<BookInfo> => {
+  return sendBookInfoForm('/book-info', 'POST', formData);
+};
+
+export const updateBookInfo = async (id: string, formData: FormData): Promise<BookInfo> => {
+  return sendBookInfoForm(`/book-info/${id}`, 'PUT', formData);
+};
+
+export const deleteBookInfo = async (id: string): Promise<{ message: string; id: string }> => {
+  try {
+    const res = await adminClient.delete(`/book-info/${id}`);
+    return res.data;
+  } catch (err: any) {
+    const msg = err.response?.data?.error || err.message || 'Failed to delete book information';
+    throw new Error(msg);
   }
 };
 

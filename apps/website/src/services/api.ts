@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { Book, VisitorRecord, User, Purchase, BookPDF } from '@digital-library/types';
+import { Book, BookInfo, VisitorRecord, User, Purchase, BookPDF } from '@digital-library/types';
 
 const API_BASE = '/api';
 
@@ -107,6 +107,11 @@ export const fetchBooks = async (params?: { search?: string; category?: string; 
 
 export const fetchBookPdfs = async (bookId: string): Promise<BookPDF[]> => {
   const res = await api.get(`/books/${bookId}/pdfs`);
+  return res.data;
+};
+
+export const fetchBookInfos = async (): Promise<BookInfo[]> => {
+  const res = await api.get('/book-info');
   return res.data;
 };
 

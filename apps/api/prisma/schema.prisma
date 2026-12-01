@@ -162,3 +162,12 @@ model Payment {
 
   purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
 }
+
+model BookInfo {
+  id          String   @id @default(uuid())
+  name        String
+  imageUrl    String
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
