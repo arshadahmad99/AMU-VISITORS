@@ -130,6 +130,7 @@ export const Header: React.FC<HeaderProps> = ({
             { id: 'ebook-collection', label: 'Ebook' },
             { id: 'visitor-book-archive', label: 'Visitors Book' },
             { id: 'author-biography', label: 'About Author' },
+            { id: 'book-information', label: 'Author’s Space' },
           ].map((item) => (
             <a
               key={item.id}
@@ -526,6 +527,30 @@ export const Header: React.FC<HeaderProps> = ({
             }}
           >
             ✍️ About Author
+          </a>
+
+          <a
+            href="#book-information"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollToSection('book-information');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              textAlign: 'left',
+              fontSize: '0.9rem',
+              fontWeight: 700,
+              color: '#1a1a1a',
+              letterSpacing: '1px',
+              textTransform: 'uppercase',
+              cursor: 'pointer',
+              padding: '8px 0',
+              borderBottom: '1px solid #f1f1f1',
+              textDecoration: 'none'
+            }}
+          >
+            🖋️ Author’s Space
           </a>
 
           {currentUser && (

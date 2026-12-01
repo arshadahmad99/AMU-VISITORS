@@ -258,7 +258,12 @@ html, body {
   transform: translateY(0);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
+  .header-container {
+    padding: 16px 24px !important;
+    gap: 12px !important;
+  }
+
   .header-nav-desktop {
     gap: 8px;
   }
@@ -266,7 +271,7 @@ html, body {
   .header-nav-link {
     padding: 7px 11px;
     font-size: 0.7rem;
-    letter-spacing: 0.9px;
+    letter-spacing: 0.8px;
   }
 }
 
@@ -345,7 +350,7 @@ html, body {
   }
 }
 
-@media (max-width: 899px) {
+@media (max-width: 991px) {
   .header-nav-desktop,
   .header-auth-desktop {
     display: none !important;
