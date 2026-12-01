@@ -181,6 +181,9 @@ router.get('/', async (req: Request, res: Response) => {
       const pageImages = await prisma.$queryRaw`SELECT * FROM "PageImage" WHERE "bookId" = ${b.id} ORDER BY "pageNum" ASC`;
       return { ...b, pageImages, chapters };
     }));
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     return res.json(formattedBooks);
   } catch (err: any) {
     return res.status(500).json({ error: 'Failed to fetch books', details: err.message });
@@ -196,6 +199,9 @@ router.get('/:bookId/pdfs', async (req: Request, res: Response) => {
       orderBy: { order: 'asc' }
     });
     const book = await prisma.book.findUnique({ where: { id: bookId } });
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     return res.json({ book, bookPdfs });
   } catch (err: any) {
     return res.status(500).json({ error: 'Failed to fetch book PDFs', details: err.message });
@@ -232,9 +238,10 @@ router.get('/pdfs/:pdfId/content', authenticateToken, async (req: AuthenticatedR
 
     const lastModified = new Date(pdf.updatedAt || pdf.createdAt).toUTCString();
     const versionTime = new Date(pdf.updatedAt || pdf.createdAt).getTime();
-    const etag = `W/"${pdf.id}-${versionTime}"`;
+    const etag = `W/"${pdf.id}-${versionTime}-${pdf.filename}"`;
 
     res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
+    res.setHeader('Vary', 'Authorization');
     res.setHeader('ETag', etag);
     res.setHeader('Last-Modified', lastModified);
     res.setHeader('Accept-Ranges', 'bytes');
@@ -415,11 +422,14 @@ router.put('/pdfs/:pdfId', authenticateToken, requireAdmin, handleUpload, async 
       }
     }
 
-    await recalculateBookTotalPages(existingPdf.bookId);
+    const { totalPages, pdfs, chapters } = await recalculateBookTotalPages(existingPdf.bookId);
 
     return res.json({
       message: 'PDF part replaced successfully',
-      updatedPdf
+      updatedPdf,
+      bookPdfs: pdfs,
+      totalPages,
+      chapters
     });
   } catch (err: any) {
     return res.status(500).json({ error: 'Failed to replace PDF part', details: err.message });
@@ -534,6 +544,9 @@ router.get('/:id', async (req: Request, res: Response) => {
       try { chapters = JSON.parse(book.pdfUrlsJson); } catch (e) {}
     }
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     return res.json({ ...book, pageImages, chapters });
   } catch (err: any) {
     return res.status(500).json({ error: 'Failed to fetch book', details: err.message });

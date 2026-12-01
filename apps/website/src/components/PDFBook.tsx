@@ -8,6 +8,7 @@ import {
   fetchAndCachePdf,
   getCachedPageUrl,
   invalidateCachedPdfBlob,
+  pruneOldRenderedPages,
   saveCachedPageBlob,
 } from "../utils/pdfBookCache";
 import { BookPDF } from "@digital-library/types";
@@ -49,12 +50,13 @@ interface PDFBookProps {
 interface PageProps {
   pageNumber: number;
   currentPage: number;
+  cacheKey: string;
   getPageUrl: (pageNumber: number) => Promise<string>;
 }
 
 // Memory-Optimized Virtualized Page Component
 const Page = React.forwardRef<HTMLDivElement, PageProps>(
-  ({ pageNumber, currentPage, getPageUrl }, ref) => {
+  ({ pageNumber, currentPage, cacheKey, getPageUrl }, ref) => {
     const [imageSrc, setImageSrc] = useState<string>("");
     const [pageError, setPageError] = useState<boolean>(false);
     const [retryCount, setRetryCount] = useState<number>(0);
@@ -85,7 +87,7 @@ const Page = React.forwardRef<HTMLDivElement, PageProps>(
       return () => {
         isSubscribed = false;
       };
-    }, [pageNumber, currentPage, isNear, retryCount, getPageUrl]);
+    }, [pageNumber, currentPage, isNear, retryCount, cacheKey, getPageUrl]);
 
     // Distant pages render lightweight text placeholder node (0 GPU image textures, 0 canvas allocations)
     if (!isNear) {
@@ -309,6 +311,47 @@ const sessionStore = new Map<string, GlobalPdfSession>();
 const globalRenderedPageCache = new Map<string, string>();
 const inFlightRenderPromises = new Map<string, Promise<string>>();
 
+function cleanupStaleBookSessions(baseCacheKey: string, currentCacheKey: string) {
+  const isSameBookBase = (otherKey: string) => {
+    const otherBase = otherKey.split('@ver_')[0];
+    return (
+      otherBase === baseCacheKey ||
+      baseCacheKey.startsWith(`${otherBase}|`) ||
+      otherBase.startsWith(`${baseCacheKey}|`)
+    );
+  };
+
+  for (const key of Array.from(sessionStore.keys())) {
+    if (key !== currentCacheKey && isSameBookBase(key)) {
+      const oldSession = sessionStore.get(key);
+      if (oldSession) {
+        for (const docPart of oldSession.partDocs) {
+          try { docPart.pdf.destroy(); } catch {}
+        }
+      }
+      sessionStore.delete(key);
+    }
+  }
+
+  for (const pageKey of Array.from(globalRenderedPageCache.keys())) {
+    const keyBookPart = pageKey.split('_p')[0];
+    if (!pageKey.startsWith(`${currentCacheKey}_p`) && isSameBookBase(keyBookPart)) {
+      const oldUrl = globalRenderedPageCache.get(pageKey);
+      if (oldUrl && oldUrl.startsWith('blob:')) {
+        try { URL.revokeObjectURL(oldUrl); } catch {}
+      }
+      globalRenderedPageCache.delete(pageKey);
+    }
+  }
+
+  for (const pageKey of Array.from(inFlightRenderPromises.keys())) {
+    const keyBookPart = pageKey.split('_p')[0];
+    if (!pageKey.startsWith(`${currentCacheKey}_p`) && isSameBookBase(keyBookPart)) {
+      inFlightRenderPromises.delete(pageKey);
+    }
+  }
+}
+
 // Single worker/network loader for a specific PDF part
 async function loadSinglePart(
   session: GlobalPdfSession,
@@ -331,8 +374,16 @@ async function loadSinglePart(
 
       if (typeof currentSrc === 'string') {
         const pdfId = range.matchingPdf ? range.matchingPdf.id : `pdf_${partIndex}`;
-        const versionKey = range.matchingPdf ? (range.matchingPdf.updatedAt || range.matchingPdf.createdAt) : 'v1';
-        const effectiveKey = `${pdfId}_${versionKey || 'v1'}`;
+        const urlVer = currentSrc.match(/[?&](?:v|t|ver|updatedAt)=([^&]+)/)?.[1];
+        const versionKey = range.matchingPdf
+          ? String(
+              new Date(range.matchingPdf.updatedAt || range.matchingPdf.createdAt).getTime() ||
+              range.matchingPdf.filename ||
+              urlVer ||
+              'v1'
+            )
+          : (urlVer || 'v1');
+        const effectiveKey = `${pdfId}_${versionKey}`;
 
         let arrayBuffer = await fetchAndCachePdf(currentSrc, pdfId, versionKey);
         try {
@@ -425,6 +476,7 @@ export const PDFBook = forwardRef<PDFBookRefHandle, PDFBookProps>(({
   const memoryCacheRef = useRef<Map<number, string>>(new Map());
   const activeRenderTasksRef = useRef<Map<number, any>>(new Map());
   const cacheKeyRef = useRef<string>("");
+  const [activeCacheKey, setActiveCacheKey] = useState<string>("");
 
   // Revoke Object URLs for distant pages to cap RAM under 15MB
   const revokeDistantObjectUrls = useCallback((currentPg: number) => {
@@ -579,11 +631,32 @@ export const PDFBook = forwardRef<PDFBookRefHandle, PDFBookProps>(({
 
     if (listToLoad.length === 0) return;
 
-    const cacheKey = listToLoad.map(s => typeof s === 'string' ? s.split('?')[0] : s.name).join('|');
+    const sortedPdfs = [...bookPdfs].sort((a, b) => a.order - b.order);
+    const baseCacheKey = listToLoad.map(s => typeof s === 'string' ? s.split('?')[0] : s.name).join('|');
+    const versionFingerprint = listToLoad.map((src, idx) => {
+      const matchingPdf = sortedPdfs[idx];
+      if (matchingPdf) {
+        const ts = matchingPdf.updatedAt || matchingPdf.createdAt || '';
+        return `${matchingPdf.id}:${matchingPdf.order}:${matchingPdf.pageCount}:${matchingPdf.filename || ''}:${ts}`;
+      }
+      if (typeof src === 'string') {
+        const match = src.match(/[?&](?:v|t|ver|updatedAt)=([^&]+)/);
+        if (match?.[1]) return match[1];
+      }
+      return typeof src === 'string' ? src : `${src.name}_${src.size}_${src.lastModified}`;
+    }).join('|');
+    const cacheKey = `${baseCacheKey}@ver_${versionFingerprint}`;
+
+    if (cacheKeyRef.current && cacheKeyRef.current !== cacheKey) {
+      memoryCacheRef.current.clear();
+    }
     cacheKeyRef.current = cacheKey;
+    setActiveCacheKey(cacheKey);
     isCancelledRef.current = false;
 
-    const sortedPdfs = [...bookPdfs].sort((a, b) => a.order - b.order);
+    // Remove older cached sessions, rendered page blobs & IndexedDB pages for earlier versions of this book
+    cleanupStaleBookSessions(baseCacheKey, cacheKey);
+    void pruneOldRenderedPages(baseCacheKey, cacheKey);
 
     // =========================================================================
     // TIER 1: INSTANT REVISIT (0ms) - If already in global session memory
@@ -795,11 +868,16 @@ export const PDFBook = forwardRef<PDFBookRefHandle, PDFBookProps>(({
     return <div className="pdf-book-error">No pages found in this PDF.</div>;
   }
 
+  const targetStartPage = Math.max(
+    0,
+    Math.min((currentPage > 1 ? currentPage : initialPage) - 1, Math.max(0, pageNumbers.length - 1))
+  );
+
   return (
     <div className={`pdf-book-wrapper ${className ?? ""}`}>
       {/* @ts-ignore - react-pageflip's types are loosely defined */}
       <HTMLFlipBook
-        key={`pdf-flipbook-${activeUsePortrait ? 'portrait' : 'spread'}`}
+        key={`pdf-flipbook-${activeCacheKey}-${activeUsePortrait ? 'portrait' : 'spread'}`}
         ref={flipBookRef}
         width={width}
         height={height}
@@ -813,7 +891,7 @@ export const PDFBook = forwardRef<PDFBookRefHandle, PDFBookProps>(({
         mobileScrollSupport={true}
         className="pdf-book"
         style={{}}
-        startPage={initialPage > 1 ? initialPage - 1 : 0}
+        startPage={targetStartPage}
         drawShadow={true}
         flippingTime={700}
         usePortrait={activeUsePortrait}
@@ -827,7 +905,13 @@ export const PDFBook = forwardRef<PDFBookRefHandle, PDFBookProps>(({
         onFlip={onFlip}
       >
         {pageNumbers.map((num) => (
-          <Page key={num} pageNumber={num} currentPage={currentPage} getPageUrl={getPageUrl} />
+          <Page
+            key={`${activeCacheKey}-${num}`}
+            pageNumber={num}
+            currentPage={currentPage}
+            cacheKey={activeCacheKey}
+            getPageUrl={getPageUrl}
+          />
         ))}
       </HTMLFlipBook>
 

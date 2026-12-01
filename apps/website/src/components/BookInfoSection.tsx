@@ -257,7 +257,7 @@ export const BookInfoSection: React.FC = () => {
             margin: 0,
           }}
         >
-          Book Information
+          Author’s Space
         </h2>
         <div
           style={{
@@ -314,9 +314,8 @@ export const BookInfoSection: React.FC = () => {
         </div>
       ) : (
         <div
-          className={`book-info-carousel-wrapper ${
-            isScrollable ? 'has-arrows' : 'no-arrows'
-          }`}
+          className={`book-info-carousel-wrapper ${isScrollable ? 'has-arrows' : 'no-arrows'
+            }`}
         >
           {isScrollable && (
             <button
@@ -335,9 +334,8 @@ export const BookInfoSection: React.FC = () => {
 
           <div
             ref={trackRef}
-            className={`book-info-carousel-track ${
-              !isScrollable ? 'is-centered' : ''
-            }`}
+            className={`book-info-carousel-track ${!isScrollable ? 'is-centered' : ''
+              }`}
             role="region"
             aria-label="Book Information Carousel"
             tabIndex={0}

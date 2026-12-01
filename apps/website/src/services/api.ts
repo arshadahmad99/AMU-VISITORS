@@ -88,11 +88,18 @@ api.interceptors.request.use((config) => {
 });
 
 // Strictly fetch from API with deduplication & caching
-export const fetchBooks = async (params?: { search?: string; category?: string; maxPrice?: number }): Promise<Book[]> => {
-  if (!params && booksCache) return booksCache;
-  if (!params && booksPromise) return booksPromise;
+export const fetchBooks = async (
+  params?: { search?: string; category?: string; maxPrice?: number },
+  forceRefresh = false
+): Promise<Book[]> => {
+  if (!params && !forceRefresh && booksCache) return booksCache;
+  if (!params && !forceRefresh && booksPromise) return booksPromise;
 
-  const req = api.get('/books', { params }).then((res) => {
+  const queryParams = forceRefresh ? { ...(params || {}), _t: Date.now() } : params;
+  const req = api.get('/books', {
+    params: queryParams,
+    headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+  }).then((res) => {
     if (!params) booksCache = res.data;
     booksPromise = null;
     return res.data;
@@ -101,8 +108,21 @@ export const fetchBooks = async (params?: { search?: string; category?: string; 
     throw err;
   });
 
-  if (!params) booksPromise = req;
+  if (!params && !forceRefresh) booksPromise = req;
   return req;
+};
+
+export const invalidateBooksCache = () => {
+  booksCache = null;
+  booksPromise = null;
+};
+
+export const fetchBookById = async (bookId: string): Promise<Book> => {
+  const res = await api.get(`/books/${bookId}`, {
+    params: { _t: Date.now() },
+    headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+  });
+  return res.data;
 };
 
 export const fetchBookPdfs = async (bookId: string): Promise<BookPDF[]> => {

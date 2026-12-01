@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { PageFlipReader } from '@digital-library/ui';
 import { Book } from '@digital-library/types';
-import api from '../services/api';
+import api, { fetchBookById, invalidateBooksCache } from '../services/api';
 import { RealisticBookReader } from './RealisticBookReader';
 
 interface EBookReaderModalProps {
@@ -10,8 +10,19 @@ interface EBookReaderModalProps {
   onClose: () => void;
 }
 
-// Module-level cache for full book metadata so revisit is instant 0ms
+// Module-level cache for full book metadata, always revalidated on open/focus
 const bookDetailCache = new Map<string, Book>();
+
+function getBookChapterFingerprint(b: Book | null | undefined): string {
+  if (!b) return '';
+  const pdfSig = Array.isArray(b.bookPdfs)
+    ? [...b.bookPdfs]
+        .sort((a, c) => a.order - c.order)
+        .map((p) => `${p.id}:${p.order}:${p.pageCount}:${p.filename}:${p.updatedAt || p.createdAt}`)
+        .join('|')
+    : '';
+  return `${b.id}|${b.totalPages}|${pdfSig}|${b.pdfUrlsJson || ''}`;
+}
 
 export const EBookReaderModal: React.FC<EBookReaderModalProps> = ({ book, isOpen, onClose }) => {
   const [initialPage, setInitialPage] = useState<number>(1);
@@ -21,59 +32,84 @@ export const EBookReaderModal: React.FC<EBookReaderModalProps> = ({ book, isOpen
 
   const cachedBook = book ? bookDetailCache.get(book.id) : null;
   const [fullBook, setFullBook] = useState<Book | null>(cachedBook || null);
+  const [isCheckingFresh, setIsCheckingFresh] = useState<boolean>(Boolean(isOpen && book));
 
-  const hasPdfsImmediately = Boolean(
-    (book?.bookPdfs && book.bookPdfs.length > 0) ||
-    (cachedBook?.bookPdfs && cachedBook.bookPdfs.length > 0)
-  );
+  const syncLatestBookData = useCallback(async (bookId: string) => {
+    try {
+      const latest = await fetchBookById(bookId);
+      if (!latest) return;
 
-  const [loading, setLoading] = useState<boolean>(!hasPdfsImmediately);
+      const prevCached = bookDetailCache.get(bookId);
+      if (getBookChapterFingerprint(latest) !== getBookChapterFingerprint(prevCached)) {
+        invalidateBooksCache();
+      }
+      bookDetailCache.set(bookId, latest);
+      setFullBook((prev) =>
+        getBookChapterFingerprint(prev) === getBookChapterFingerprint(latest) ? prev : latest
+      );
+    } catch {
+      // Fallback to cachedBook / book prop if offline
+    }
+  }, []);
 
   useEffect(() => {
-    if (book && isOpen) {
-      const cached = bookDetailCache.get(book.id);
-      if (cached) {
-        setFullBook(cached);
-        setLoading(false);
-      } else if (book.bookPdfs && book.bookPdfs.length > 0) {
-        setLoading(false);
-      } else {
-        setLoading(true);
-      }
+    if (!book || !isOpen) return;
 
-      // Background fetch full book data to ensure freshest page images & chapters
-      api.get(`/books/${book.id}`)
-        .then((res) => {
-          if (res.data) {
-            bookDetailCache.set(book.id, res.data);
-            setFullBook(res.data);
-          }
-        })
-        .catch(() => {})
-        .finally(() => setLoading(false));
+    let active = true;
+    const cached = bookDetailCache.get(book.id);
+    if (cached) {
+      setFullBook(cached);
+    }
+    setIsCheckingFresh(true);
 
-      // Fetch saved continue reading progress and bookmarks
+    Promise.all([
+      syncLatestBookData(book.id),
+      // Fetch saved continue reading progress before mounting the flipbook
       api.get(`/orders/reading-history/${book.id}`)
         .then((res) => {
-          if (res.data?.lastPage) {
+          if (active && res.data?.lastPage) {
             setInitialPage(res.data.lastPage);
           }
         })
-        .catch(() => {});
+        .catch(() => {}),
+    ]).finally(() => {
+      if (active) setIsCheckingFresh(false);
+    });
 
-      api.get(`/orders/bookmarks/${book.id}`)
-        .then((res) => {
-          if (Array.isArray(res.data)) {
-            setBookmarks(res.data);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [book?.id, isOpen]);
+    api.get(`/orders/bookmarks/${book.id}`)
+      .then((res) => {
+        if (active && Array.isArray(res.data)) {
+          setBookmarks(res.data);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [book?.id, isOpen, syncLatestBookData]);
+
+  // Revalidate chapter metadata when returning to an already-open reader tab
+  useEffect(() => {
+    if (!book?.id || !isOpen) return;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void syncLatestBookData(book.id);
+      }
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [book?.id, isOpen, syncLatestBookData]);
 
   if (!isOpen || !book) return null;
 
-  if (loading && !fullBook && (!book.bookPdfs || book.bookPdfs.length === 0)) {
+  if (isCheckingFresh) {
     return (
       <div
         style={{
@@ -87,10 +123,10 @@ export const EBookReaderModal: React.FC<EBookReaderModalProps> = ({ book, isOpen
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 300,
+          zIndex: 1200,
         }}
       >
-        <div style={{ color: '#fff', fontSize: '1.2rem' }}>Loading Book...</div>
+        <div style={{ color: '#fff', fontSize: '1.1rem' }}>Loading Book...</div>
       </div>
     );
   }

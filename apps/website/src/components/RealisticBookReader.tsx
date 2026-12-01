@@ -162,6 +162,19 @@ export const RealisticBookReader: React.FC<RealisticBookReaderProps> = ({
   const pdfBookRef = useRef<PDFBookRefHandle>(null);
 
   useEffect(() => {
+    const sum = bookPdfs.reduce((acc, p) => acc + (p.pageCount || 0), 0);
+    if (sum > 0) {
+      setTotalPages(sum);
+    }
+  }, [bookPdfs]);
+
+  useEffect(() => {
+    if (chapters.length > 0 && chapters[0].url) {
+      setSelectedChapterUrl(chapters[0].url);
+    }
+  }, [chapters]);
+
+  useEffect(() => {
     const handleResize = () => {
       const compact = window.innerWidth < 992;
       setIsSinglePage(window.innerWidth < 768);
@@ -218,7 +231,10 @@ export const RealisticBookReader: React.FC<RealisticBookReaderProps> = ({
   const sortedPdfs = useMemo(() => [...bookPdfs].sort((a, b) => a.order - b.order), [bookPdfs]);
   const pdfSources: string[] = useMemo(() => {
     return sortedPdfs.length > 0
-      ? sortedPdfs.map(p => `/api/books/pdfs/${p.id}/content`)
+      ? sortedPdfs.map((p) => {
+          const versionTime = new Date(p.updatedAt || p.createdAt).getTime();
+          return `/api/books/pdfs/${p.id}/content?v=${versionTime}`;
+        })
       : (pdfSource ? [pdfSource] : []);
   }, [sortedPdfs, pdfSource]);
 
@@ -239,9 +255,12 @@ export const RealisticBookReader: React.FC<RealisticBookReaderProps> = ({
 
   const [selectedPdfPartIndex, setSelectedPdfPartIndex] = useState<number | null>(null);
   const currentPartInfo = getPartForPage(currentPage);
-  const activePdfPartUrl = (selectedPdfPartIndex !== null && sortedPdfs[selectedPdfPartIndex])
-    ? `/api/books/pdfs/${sortedPdfs[selectedPdfPartIndex].id}/content`
-    : (currentPartInfo ? `/api/books/pdfs/${currentPartInfo.pdf.id}/content` : pdfSource);
+  const selectedPartObj = (selectedPdfPartIndex !== null && sortedPdfs[selectedPdfPartIndex])
+    ? sortedPdfs[selectedPdfPartIndex]
+    : currentPartInfo?.pdf;
+  const activePdfPartUrl = selectedPartObj
+    ? `/api/books/pdfs/${selectedPartObj.id}/content?v=${new Date(selectedPartObj.updatedAt || selectedPartObj.createdAt).getTime()}`
+    : pdfSource;
 
   const tocItems: ChapterItem[] = useMemo(() => {
     if (sortedPdfs.length > 1) {

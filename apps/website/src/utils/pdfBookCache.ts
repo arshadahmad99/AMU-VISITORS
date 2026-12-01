@@ -108,6 +108,7 @@ export async function pruneOldPdfVersions(pdfId: string, currentEffectiveKey: st
  */
 export async function pruneOldRenderedPages(baseBookKey: string, currentCacheKey: string): Promise<void> {
   if (!baseBookKey) return;
+  const currentBase = baseBookKey.split('@ver_')[0];
   try {
     const db = await openDB();
     const tx = db.transaction(PAGE_STORE, 'readwrite');
@@ -118,12 +119,19 @@ export async function pruneOldRenderedPages(baseBookKey: string, currentCacheKey
       const cursor = e.target.result;
       if (cursor) {
         const entry = cursor.value;
-        if (
-          entry.bookKey &&
-          entry.bookKey.startsWith(baseBookKey) &&
-          entry.bookKey !== currentCacheKey
-        ) {
+        const entryBookKey = typeof entry?.bookKey === 'string' ? entry.bookKey : '';
+        const entryBase = entryBookKey.split('@ver_')[0];
+        const belongsToSameBook =
+          entryBase === currentBase ||
+          currentBase.startsWith(`${entryBase}|`) ||
+          entryBase.startsWith(`${currentBase}|`);
+
+        if (entryBookKey && belongsToSameBook && entryBookKey !== currentCacheKey) {
           cursor.delete();
+          const oldUrl = ramPageUrlCache.get(entry.pageKey);
+          if (oldUrl && oldUrl.startsWith('blob:')) {
+            try { URL.revokeObjectURL(oldUrl); } catch (_) {}
+          }
           ramPageUrlCache.delete(entry.pageKey);
         }
         cursor.continue();
@@ -280,12 +288,16 @@ export async function fetchAndCachePdf(
       }
 
       let fullUrl = url;
-      if (token && token !== 'null' && token !== 'undefined' && !url.includes('token=')) {
-        fullUrl = `${url}${url.includes('?') ? '&' : '?'}token=${token}`;
+      if (forceRefresh) {
+        const sep = fullUrl.includes('?') ? '&' : '?';
+        fullUrl = `${fullUrl}${sep}_cb=${Date.now()}`;
+      }
+      if (token && token !== 'null' && token !== 'undefined' && !fullUrl.includes('token=')) {
+        fullUrl = `${fullUrl}${fullUrl.includes('?') ? '&' : '?'}token=${token}`;
       }
 
-      // Use cache: 'no-cache' so browser validates conditional headers instead of serving stale disk response
-      const res = await fetch(fullUrl, { headers, cache: 'no-cache' });
+      // Use cache: 'reload' on forced refresh or 'no-cache' so browser validates conditional headers
+      const res = await fetch(fullUrl, { headers, cache: forceRefresh ? 'reload' : 'no-cache' });
       if (!res.ok) {
         let serverError = '';
         try {
