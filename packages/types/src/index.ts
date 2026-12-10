@@ -72,6 +72,7 @@ export interface Purchase {
   passingYear?: string;
   position?: string;
   country?: string;
+  hideFromRecentSubscribers?: boolean;
 }
 
 export interface VisitorRecord {

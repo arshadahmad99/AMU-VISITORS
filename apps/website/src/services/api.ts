@@ -161,7 +161,10 @@ export const fetchRecentBuyers = async (): Promise<Purchase[]> => {
   if (recentBuyersCache) return recentBuyersCache;
   if (recentBuyersPromise) return recentBuyersPromise;
 
-  recentBuyersPromise = api.get('/orders/recent-buyers').then((res) => {
+  recentBuyersPromise = api.get('/orders/recent-buyers', {
+    params: { _t: Date.now() },
+    headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+  }).then((res) => {
     recentBuyersCache = res.data;
     recentBuyersPromise = null;
     return res.data;
@@ -177,7 +180,10 @@ export const fetchMyPurchases = async () => {
   if (myPurchasesCache) return myPurchasesCache;
   if (myPurchasesPromise) return myPurchasesPromise;
 
-  myPurchasesPromise = api.get('/orders/my-purchases').then((res) => {
+  myPurchasesPromise = api.get('/orders/my-purchases', {
+    params: { _t: Date.now() },
+    headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+  }).then((res) => {
     myPurchasesCache = res.data;
     myPurchasesPromise = null;
     return res.data;

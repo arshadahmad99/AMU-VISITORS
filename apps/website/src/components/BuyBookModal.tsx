@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Book } from '@digital-library/types';
 import { createRazorpayOrder, verifyRazorpayPayment } from '../services/api';
 import { useRegionalPricing } from '../utils/pricing';
@@ -18,8 +18,15 @@ export const BuyBookModal: React.FC<BuyBookModalProps> = ({ book, isOpen, onClos
   const [country, setCountry] = useState('');
   const [course, setCourse] = useState('');
   const [passingYear, setPassingYear] = useState('');
+  const [hideFromRecentSubscribers, setHideFromRecentSubscribers] = useState(false);
 
   const pricing = useRegionalPricing(book?.price || 499);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setHideFromRecentSubscribers(false);
+    }
+  }, [isOpen, book?.id]);
 
   if (!isOpen || !book) return null;
 
@@ -106,7 +113,8 @@ export const BuyBookModal: React.FC<BuyBookModalProps> = ({ book, isOpen, onClos
               course,
               passingYear,
               position,
-              country
+              country,
+              hideFromRecentSubscribers
             };
             
             await verifyRazorpayPayment(verifyData);
@@ -279,6 +287,19 @@ export const BuyBookModal: React.FC<BuyBookModalProps> = ({ book, isOpen, onClos
               </div>
             )}
           </div>
+
+          <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <label style={{ fontSize: '0.84rem', color: '#1b2a4a', fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', lineHeight: 1.45 }}>
+              <input
+                type="checkbox"
+                checked={hideFromRecentSubscribers}
+                onChange={(e) => setHideFromRecentSubscribers(e.target.checked)}
+                style={{ marginTop: '3px', flexShrink: 0 }}
+              />
+              <span>Would you like to hide your name and details from the Recent Subscribers section?</span>
+            </label>
+          </div>
+
           <button type="submit" disabled={loading} className="btn-gradient" style={{ width: '100%', marginTop: '10px', padding: '12px', textTransform: 'uppercase' }}>
             {loading ? 'Processing Payment...' : `Confirm & Pay ${pricing.displayPrice}`}
           </button>

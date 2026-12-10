@@ -76,8 +76,30 @@ export function buildCompletedPurchaseWhere(
   };
 }
 
+export function buildBookAccessWhere(
+  userId?: string,
+  email?: string,
+  bookId?: string
+): Prisma.BookAccessWhereInput {
+  const ownerClauses: Prisma.BookAccessWhereInput[] = [];
+  if (userId) {
+    ownerClauses.push({ userId });
+  }
+  if (email) {
+    ownerClauses.push({
+      user: { email: { equals: email, mode: 'insensitive' } },
+    });
+  }
+
+  return {
+    isActive: true,
+    ...(bookId ? { bookId } : {}),
+    ...(ownerClauses.length > 0 ? { OR: ownerClauses } : {}),
+  };
+}
+
 /**
- * Checks whether the given user owns a completed purchase for `bookId`
+ * Checks whether the given user owns a completed purchase or manual admin grant for `bookId`
  * (matching either `userId` or case-insensitive `email`).
  */
 export async function hasCompletedPurchase(
@@ -95,6 +117,15 @@ export async function hasCompletedPurchase(
     select: { id: true },
   });
 
-  return Boolean(purchase);
+  if (purchase) {
+    return true;
+  }
+
+  const manualAccess = await prisma.bookAccess.findFirst({
+    where: buildBookAccessWhere(userId, email, bookId),
+    select: { id: true },
+  });
+
+  return Boolean(manualAccess);
 }
 

@@ -19,6 +19,7 @@ model User {
   createdAt    DateTime @default(now())
 
   purchases      Purchase[]
+  bookAccesses   BookAccess[]
   bookmarks      Bookmark[]
   readingHistory ReadingHistory[]
 }
@@ -39,6 +40,7 @@ model Book {
   createdAt   DateTime @default(now())
 
   purchases      Purchase[]
+  bookAccesses   BookAccess[]
   bookmarks      Bookmark[]
   readingHistory ReadingHistory[]
   pageImages     PageImage[]
@@ -83,12 +85,13 @@ model Purchase {
   status        String   @default("COMPLETED") // COMPLETED | PENDING | FAILED
   createdAt     DateTime @default(now())
 
-  // Alumni optional details
-  isAlumni      Boolean  @default(false)
-  course        String?
-  passingYear   String?
-  position      String?
-  country       String?
+  // Alumni & Privacy preference details
+  isAlumni                  Boolean  @default(false)
+  course                    String?
+  passingYear               String?
+  position                  String?
+  country                   String?
+  hideFromRecentSubscribers Boolean  @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
@@ -170,4 +173,35 @@ model BookInfo {
   description String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+model BookAccess {
+  id               String    @id @default(uuid())
+  userId           String
+  bookId           String
+  adminId          String
+  isActive         Boolean   @default(true)
+  revokedByAdminId String?
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([userId])
+  @@index([bookId])
+}
+
+model BookAccessAudit {
+  id        String   @id @default(uuid())
+  userId    String
+  bookId    String
+  adminId   String
+  action    String   // GRANTED | REVOKED
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([bookId])
 }

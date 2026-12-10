@@ -6,7 +6,7 @@ import { purchasesStore, booksStore, readingHistoryStore, bookmarksStore } from 
 import { Bookmark, ReadingHistory } from '@digital-library/types';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
-import { resolveUserIdentity, buildCompletedPurchaseWhere } from '../utils/purchaseAccess';
+import { resolveUserIdentity, buildCompletedPurchaseWhere, buildBookAccessWhere, COMPLETED_PURCHASE_STATUSES } from '../utils/purchaseAccess';
 
 const prisma = new PrismaClient();
 const router = Router();
@@ -81,10 +81,14 @@ router.get('/pricing', async (req, res) => {
   }
 });
 
-// GET Center Section: Latest 10 users who purchased books
+// GET Center Section: Latest 10 subscribers who have not opted to hide their details
 router.get('/recent-buyers', async (req, res) => {
   try {
     const recent = await prisma.purchase.findMany({
+      where: {
+        hideFromRecentSubscribers: false,
+        status: { in: COMPLETED_PURCHASE_STATUSES },
+      },
       orderBy: { createdAt: 'desc' },
       take: 10,
       include: {
@@ -106,6 +110,7 @@ router.get('/recent-buyers', async (req, res) => {
       paymentMethod: r.paymentMethod,
       status: r.status,
       createdAt: r.createdAt,
+      hideFromRecentSubscribers: r.hideFromRecentSubscribers,
       // Pass the alumni data to the frontend
       isAlumni: r.isAlumni,
       course: r.course,
@@ -114,6 +119,8 @@ router.get('/recent-buyers', async (req, res) => {
       country: r.country,
     }));
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
     return res.json(formatted);
   } catch (err: any) {
     return res.status(500).json({ error: 'Failed to fetch buyers', details: err.message });
@@ -193,8 +200,10 @@ export const verifyPaymentHandler = async (req: AuthenticatedRequest, res: Respo
     course,
     passingYear,
     position,
-    country
+    country,
+    hideFromRecentSubscribers
   } = req.body;
+  const shouldHideSubscriber = hideFromRecentSubscribers === true || hideFromRecentSubscribers === 'true';
 
   // Support both snake_case and razorpay_ standard parameter names
   const orderId = req.body.razorpay_order_id || req.body.order_id;
@@ -413,6 +422,7 @@ export const verifyPaymentHandler = async (req: AuthenticatedRequest, res: Respo
           amount: recordedPurchaseAmount,
           paymentMethod: paymentMethodLabel,
           status: 'COMPLETED',
+          hideFromRecentSubscribers: shouldHideSubscriber,
           isAlumni: Boolean(isAlumni),
           course: course ? String(course) : null,
           passingYear: passingYear ? String(passingYear) : null,
@@ -460,6 +470,7 @@ export const verifyPaymentHandler = async (req: AuthenticatedRequest, res: Respo
         paymentMethod: newPurchase.paymentMethod,
         status: newPurchase.status,
         createdAt: newPurchase.createdAt,
+        hideFromRecentSubscribers: newPurchase.hideFromRecentSubscribers,
         isAlumni: newPurchase.isAlumni,
         course: newPurchase.course,
         passingYear: newPurchase.passingYear,
@@ -536,7 +547,7 @@ router.post('/create-razorpay-order', optionalAuthenticateToken, createOrderHand
 router.post('/verify-payment', optionalAuthenticateToken, verifyPaymentHandler);
 router.post('/verify-razorpay-payment', optionalAuthenticateToken, verifyPaymentHandler);
 
-// GET My Library / Purchased Books
+// GET My Library / Purchased & Admin-Granted Books
 router.get('/my-purchases', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { userId, email } = await resolveUserIdentity(prisma, req.user);
@@ -545,15 +556,42 @@ router.get('/my-purchases', authenticateToken, async (req: AuthenticatedRequest,
       return res.json([]);
     }
 
-    const myPurchases = await prisma.purchase.findMany({
-      where: buildCompletedPurchaseWhere(userId, email),
-      include: { book: true }
-    });
-    
-    const purchasedBooks = await Promise.all(myPurchases.map(async (p) => {
+    const [myPurchases, manualAccesses] = await Promise.all([
+      prisma.purchase.findMany({
+        where: buildCompletedPurchaseWhere(userId, email),
+        include: { book: true }
+      }),
+      prisma.bookAccess.findMany({
+        where: buildBookAccessWhere(userId, email),
+        include: { book: true }
+      })
+    ]);
+
+    const seenBookIds = new Set(myPurchases.map((p) => p.bookId));
+    const combinedEntries = [
+      ...myPurchases.map((p) => ({
+        entryId: p.id,
+        bookId: p.bookId,
+        grantedAt: p.createdAt,
+        book: p.book,
+      })),
+      ...manualAccesses
+        .filter((a) => !seenBookIds.has(a.bookId))
+        .map((a) => {
+          seenBookIds.add(a.bookId);
+          return {
+            entryId: a.id,
+            bookId: a.bookId,
+            grantedAt: a.createdAt,
+            book: a.book,
+          };
+        }),
+    ];
+
+    const purchasedBooks = await Promise.all(combinedEntries.map(async (entry) => {
       const history = await prisma.readingHistory.findFirst({
         where: {
-          bookId: p.bookId,
+          bookId: entry.bookId,
           OR: [
             ...(userId ? [{ userId }] : []),
             ...(email ? [{ user: { email: { equals: email, mode: 'insensitive' as const } } }] : [])
@@ -561,14 +599,16 @@ router.get('/my-purchases', authenticateToken, async (req: AuthenticatedRequest,
         }
       });
       return {
-        purchaseId: p.id,
-        purchasedAt: p.createdAt,
+        purchaseId: entry.entryId,
+        purchasedAt: entry.grantedAt,
         lastPage: history?.lastPage || 1,
         progressPercent: history?.progressPercent || 0,
-        book: p.book,
+        book: entry.book,
       };
     }));
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
     return res.json(purchasedBooks);
   } catch (err: any) {
     console.error('Failed to fetch purchases:', err);

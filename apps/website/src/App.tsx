@@ -71,8 +71,30 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Open / Close EBook handlers with URL state synchronization
-  const handleOpenReadingBook = (b: Book) => {
+  // Open / Close EBook handlers with live server ownership verification
+  const handleOpenReadingBook = async (b: Book) => {
+    if (currentUser && getAuthToken() && currentUser.role !== 'ADMIN' && b.price > 0) {
+      try {
+        clearApiCaches();
+        const purchases = await fetchMyPurchases();
+        const latestIds = extractPurchasedBookIds(purchases);
+        setPurchasedBookIds(latestIds);
+        if (!latestIds.includes(b.id)) {
+          setBuyBookTarget(b);
+          return;
+        }
+      } catch (err: any) {
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) {
+          handleLogout();
+          setPendingBuyBook(b);
+          setAuthInitialMode('login');
+          setIsAuthOpen(true);
+          return;
+        }
+      }
+    }
+
     if (typeof window !== 'undefined' && window.location.pathname !== '/ebook') {
       try {
         window.history.pushState({ modal: 'ebook' }, '', '/ebook');
@@ -209,6 +231,33 @@ export const App: React.FC = () => {
     }
     return () => {
       cancelled = true;
+    };
+  }, [currentUser]);
+
+  // Keep user's granted/purchased book access synchronized when returning to the tab
+  useEffect(() => {
+    if (!currentUser || !getAuthToken() || typeof window === 'undefined') return;
+
+    const refreshAccess = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      clearApiCaches();
+      fetchMyPurchases()
+        .then((purchases) => {
+          const latestIds = extractPurchasedBookIds(purchases);
+          setPurchasedBookIds(latestIds);
+          setActiveReadingBook((prevActive) => {
+            if (!prevActive) return null;
+            return canReadBookWithoutBuying(prevActive, latestIds, currentUser) ? prevActive : null;
+          });
+        })
+        .catch(() => {});
+    };
+
+    window.addEventListener('focus', refreshAccess);
+    document.addEventListener('visibilitychange', refreshAccess);
+    return () => {
+      window.removeEventListener('focus', refreshAccess);
+      document.removeEventListener('visibilitychange', refreshAccess);
     };
   }, [currentUser]);
 

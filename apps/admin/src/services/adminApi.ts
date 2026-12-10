@@ -100,6 +100,50 @@ export const deleteUser = async (userId: string) => {
   }
 };
 
+const getAdminIdFromToken = (): string => {
+  try {
+    const token = localStorage.getItem('adminToken');
+    if (!token) return '';
+    const parts = token.split('.');
+    if (parts.length < 2) return '';
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(base64));
+    return typeof payload?.id === 'string' ? payload.id : '';
+  } catch {
+    return '';
+  }
+};
+
+export const grantBookAccess = async (userId: string, bookId: string) => {
+  try {
+    const adminId = getAdminIdFromToken();
+    const res = await adminClient.post('/admin/grant-book-access', {
+      userId,
+      bookId,
+      adminId,
+    });
+    return res.data;
+  } catch (err: any) {
+    const msg = err?.response?.data?.error || err?.message || 'Failed to grant book access';
+    throw new Error(msg);
+  }
+};
+
+export const revokeBookAccess = async (userId: string, bookId: string) => {
+  try {
+    const adminId = getAdminIdFromToken();
+    const res = await adminClient.post('/admin/revoke-book-access', {
+      userId,
+      bookId,
+      adminId,
+    });
+    return res.data;
+  } catch (err: any) {
+    const msg = err?.response?.data?.error || err?.message || 'Failed to remove book access';
+    throw new Error(msg);
+  }
+};
+
 export const fetchAdminBooks = async (): Promise<Book[]> => {
   try {
     const res = await adminClient.get('/books');
